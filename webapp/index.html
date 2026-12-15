@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CFD-420Finder · CFD CREW Vehicle Diagnostics</title>
+  <meta name="description" content="CFD-420Finder: read-only OBD-II vehicle inspection, live diagnostics and meter rollback analysis by CFD CREW.">
+  <meta name="theme-color" content="#0d0f13">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- ======================================================= loading screen -->
+<div id="loader" role="status" aria-live="polite">
+  <div class="loader-inner">
+    <div class="loader-ring"><img class="loader-logo" src="assets/cfd-logo.png" alt="CFD CREW"></div>
+    <div class="loader-title">CFD-420FINDER</div>
+    <div class="loader-sub" id="loaderText">Starting diagnostic engine…</div>
+    <div class="loader-bar"><div id="loaderBar"></div></div>
+  </div>
+</div>
+
+<!-- ======================================================= passphrase gate -->
+<div id="gate" class="hidden">
+  <form class="gate-card" id="gateForm" autocomplete="off">
+    <img src="assets/cfd-logo.png" alt="CFD CREW">
+    <h1>CFD-420FINDER</h1>
+    <p>Enter the CFD CREW passphrase to open the diagnostic tools.</p>
+    <input type="password" id="gatePass" placeholder="Passphrase" aria-label="Passphrase" autofocus>
+    <label class="row"><input type="checkbox" id="gateRemember"> Remember on this device</label>
+    <button class="btn primary" style="width:100%" type="submit">Unlock</button>
+    <div class="gate-error" id="gateError"></div>
+  </form>
+</div>
+
+<!-- ======================================================= application -->
+<div class="app hidden" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/cfd-logo.png" alt="">
+      <div><b>CFD-420FINDER</b><small>CFD CREW DIAGNOSTICS</small></div>
+    </div>
+    <div class="status-strip">
+      <span class="pill" title="USB adapter"><span class="dot" id="dotAdapter"></span><span id="txtAdapter">No adapter</span></span>
+      <span class="pill" title="Vehicle link"><span class="dot" id="dotVehicle"></span><span id="txtVehicle">Vehicle not connected</span></span>
+      <span class="pill" title="OBD protocol"><span id="txtProto">Protocol —</span></span>
+      <span class="pill" title="Battery / OBD pin 16 voltage"><span id="txtVolt">— V</span></span>
+      <span class="pill" title="Samples per second"><span id="txtRate">— Hz</span></span>
+      <span class="badge-sim hidden" id="simBadge">SIMULATION</span>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="btnConnect">Connect adapter</button>
+      <select class="btn" id="selSim" title="Run without hardware">
+        <option value="">Simulator…</option>
+      </select>
+      <button class="btn hidden" id="btnDisconnect">Disconnect</button>
+    </div>
+  </header>
+
+  <nav class="side" id="nav">
+    <a href="#dashboard" data-view="dashboard">📈 Live dashboard</a>
+    <a href="#vehicle" data-view="vehicle">🚗 Vehicle profile</a>
+    <a href="#faults" data-view="faults">⚠️ Faults & codes <span class="count hidden" id="navFaultCount"></span></a>
+    <a href="#health" data-view="health">🩺 Health report</a>
+    <a href="#rollback" data-view="rollback">🧮 Rollback analysis</a>
+    <a href="#logs" data-view="logs">🗂️ Historical logs</a>
+    <a href="#reports" data-view="reports">📄 Inspection reports</a>
+    <div class="sep"></div>
+    <a href="#connection" data-view="connection">🔌 Connection & console</a>
+    <a href="#settings" data-view="settings">⚙️ Settings</a>
+    <a href="#help" data-view="help">📘 Hardware & help</a>
+  </nav>
+
+  <main class="main" id="main">
+
+    <!-- ------------------------------------------------ dashboard -->
+    <section data-view="dashboard">
+      <div class="view-head">
+        <div><h2>Live diagnostic dashboard</h2><p id="dashSub">Connect the adapter (or start the simulator) and switch the ignition on.</p></div>
+        <div class="actions">
+          <button class="btn" id="btnRecord" disabled>● Record log</button>
+          <select class="btn" id="selAddChart"><option value="">+ Add graph…</option></select>
+        </div>
+      </div>
+      <div class="gauges" id="gauges"></div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Potential issues detected live</h3><div id="liveFindings"><div class="empty">No live data yet.</div></div></div>
+        <div class="card"><h3>Engine & fuel status</h3><div id="statusList"><div class="empty">Waiting for vehicle…</div></div></div>
+      </div>
+      <h3 style="margin:18px 0 10px">Live graphs</h3>
+      <div class="charts" id="charts"></div>
+      <div class="card" style="margin-top:14px">
+        <div class="view-head" style="margin:0 0 8px"><h3>All parameters</h3><span class="muted" id="paramCount"></span></div>
+        <div class="scroll"><table class="data"><thead><tr><th>Parameter</th><th style="text-align:right">Value</th><th>Unit</th><th>Module</th><th>PID</th></tr></thead><tbody id="paramTable"></tbody></table></div>
+        <details style="margin-top:10px"><summary class="muted">Parameters this vehicle does not support</summary><p class="muted" id="unsupportedList">—</p></details>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------ vehicle -->
+    <section data-view="vehicle" class="hidden">
+      <div class="view-head">
+        <div><h2>Vehicle profile</h2><p>Details for the report and the rollback analysis. VIN is filled automatically when the ECU reports it.</p></div>
+        <div class="actions">
+          <select class="btn" id="selVehicle"></select>
+          <button class="btn" id="btnNewVehicle">+ New vehicle</button>
+        </div>
+      </div>
+      <div class="card">
+        <form class="form" id="vehicleForm">
+          <label>Registration number<input name="registration" placeholder="e.g. AB12 CDE"></label>
+          <label>Make<input name="make" placeholder="e.g. Volkswagen"></label>
+          <label>Model<input name="model" placeholder="e.g. Golf"></label>
+          <label>Model year<input name="year" type="number" min="1980" max="2035"></label>
+          <label>First registration date<input name="firstRegistration" type="date"></label>
+          <label>Fuel type<select name="fuel"><option></option><option>Petrol</option><option>Diesel</option><option>Hybrid (petrol)</option><option>Hybrid (diesel)</option><option>Plug-in hybrid</option><option>LPG / CNG</option><option>Flex fuel (E85)</option><option>Electric</option></select></label>
+          <label>Engine<input name="engine" placeholder="e.g. 2.0 TDI 150 hp"></label>
+          <label>Transmission<input name="transmission" placeholder="e.g. 6-speed manual / DSG"></label>
+          <label>VIN (from documents / chassis)<input name="vin" maxlength="17" class="mono" placeholder="17 characters"></label>
+          <label>Colour<input name="colour"></label>
+          <label class="wide">Notes / owner<textarea name="notes" placeholder="Seller, inspection location, observations…"></textarea></label>
+        </form>
+        <div style="margin-top:12px;display:flex;gap:8px"><button class="btn primary" id="btnSaveVehicle">Save profile</button><button class="btn danger" id="btnDeleteVehicle">Delete profile</button></div>
+      </div>
+      <div class="card"><h3>Reported by the vehicle</h3><div id="ecuInfo"><div class="empty">Connect to read VIN, calibration IDs and module names.</div></div></div>
+    </section>
+
+    <!-- ------------------------------------------------ faults -->
+    <section data-view="faults" class="hidden">
+      <div class="view-head">
+        <div><h2>Faults & trouble codes</h2><p>Reads stored, pending and permanent codes. CFD-420Finder never clears codes: clearing is a write command and is blocked by design.</p></div>
+        <div class="actions"><button class="btn primary" id="btnScan" disabled>Scan for faults</button></div>
+      </div>
+      <div class="grid g3" id="dtcSummary"></div>
+      <div id="dtcList" style="margin-top:14px"><div class="empty">No scan yet.</div></div>
+      <div class="card" style="margin-top:14px"><h3>Readiness monitors</h3><div id="readiness"><div class="empty">Scan to read readiness monitors.</div></div></div>
+      <div class="card"><h3>Fault history for this vehicle</h3><div class="scroll"><table class="data"><thead><tr><th>Code</th><th>Type</th><th>Description</th><th>Module</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody id="faultHistory"></tbody></table></div></div>
+    </section>
+
+    <!-- ------------------------------------------------ health -->
+    <section data-view="health" class="hidden">
+      <div class="view-head">
+        <div><h2>Vehicle health report</h2><p>Every system is graded from codes, readiness and live data. "Not available" means the vehicle did not provide the data. It never means "good".</p></div>
+        <div class="actions"><button class="btn primary" id="btnHealth">Refresh report</button></div>
+      </div>
+      <div id="healthOut"><div class="empty">Scan the vehicle first (Faults → Scan), then refresh.</div></div>
+    </section>
+
+    <!-- ------------------------------------------------ rollback -->
+    <section data-view="rollback" class="hidden">
+      <div class="view-head">
+        <div><h2>Meter rollback analysis</h2><p>Compares every available mileage source. The result is a transparent suspicion level, not proof.</p></div>
+        <div class="actions"><button class="btn primary" id="btnRollback">Run analysis</button></div>
+      </div>
+      <div class="notice"><b>Important:</b> standard OBD-II has no universal odometer. PID A6 exists only on some newer vehicles, and module odometer copies need manufacturer-specific reads. A low score with low data coverage means "not enough data", not "genuine mileage".</div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card">
+          <h3>1 · Dashboard reading (today)</h3>
+          <div class="form"><label>Odometer shown on the cluster<input id="dashKm" type="number" min="0" placeholder="e.g. 84250"></label>
+          <label>Unit<select id="dashUnit"><option value="km">km</option><option value="mi">miles</option></select></label></div>
+          <h3 style="margin-top:16px">2 · Physical wear observations (optional, low weight)</h3>
+          <div id="obsList"></div>
+        </div>
+        <div class="card">
+          <h3>3 · Service / inspection history</h3>
+          <p class="muted" style="margin-top:-4px">From the service book, invoices, MOT/inspection certificates or online history checks.</p>
+          <div class="form" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); align-items:end">
+            <label>Date<input id="recDate" type="date"></label>
+            <label>Odometer<input id="recKm" type="number" min="0"></label>
+            <label>Source<select id="recSrc"><option>Service book</option><option>Invoice</option><option>MOT / inspection</option><option>Online history check</option><option>Previous advert</option><option>Other</option></select></label>
+            <button class="btn" id="btnAddRec">Add</button>
+          </div>
+          <div class="scroll" style="margin-top:10px"><table class="data"><thead><tr><th>Date</th><th>Odometer (km)</th><th>Source</th><th></th></tr></thead><tbody id="recTable"></tbody></table></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="view-head" style="margin:0"><h3>4 · Manufacturer module reads (optional, advanced)</h3><button class="btn sm" id="btnMfrRead" disabled>Read configured modules</button></div>
+        <p class="muted">Reads odometer copies from modules with UDS ReadDataByIdentifier (service 0x22, read-only). Identifiers differ by brand. Configure them in Settings → Manufacturer profiles. Values are marked <span class="src-unverified">unverified</span> because the mapping is user-supplied.</p>
+        <div id="mfrOut"></div>
+      </div>
+      <div id="rollbackOut" style="margin-top:14px"></div>
+    </section>
+
+    <!-- ------------------------------------------------ logs -->
+    <section data-view="logs" class="hidden">
+      <div class="view-head"><div><h2>Historical logs</h2><p>Recorded live-data sessions, stored only in this browser.</p></div></div>
+      <div class="card"><div class="scroll"><table class="data"><thead><tr><th>Started</th><th>Vehicle</th><th>Duration</th><th>Samples</th><th>Protocol</th><th></th></tr></thead><tbody id="sessionTable"></tbody></table></div></div>
+      <div id="sessionView" style="margin-top:14px"></div>
+    </section>
+
+    <!-- ------------------------------------------------ reports -->
+    <section data-view="reports" class="hidden">
+      <div class="view-head"><div><h2>Inspection reports</h2><p>Self-contained report with vehicle profile, codes, health, readiness, live snapshot and rollback analysis.</p></div></div>
+      <div class="grid g3">
+        <div class="card"><h3>Download report (HTML)</h3><p class="muted">Opens in any browser and can be emailed. Includes the CFD CREW logo.</p><button class="btn primary" id="btnReportHtml">Download</button></div>
+        <div class="card"><h3>Print / save as PDF</h3><p class="muted">Opens the report and the print dialog. Choose "Save as PDF".</p><button class="btn" id="btnReportPdf">Print / PDF</button></div>
+        <div class="card"><h3>Raw data (JSON)</h3><p class="muted">Everything captured in this session, for archiving or analysis.</p><button class="btn" id="btnReportJson">Export JSON</button></div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Report checklist</h3><div id="reportChecklist"></div></div>
+    </section>
+
+    <!-- ------------------------------------------------ connection -->
+    <section data-view="connection" class="hidden">
+      <div class="view-head"><div><h2>Connection & console</h2><p>Adapter details, link statistics and the raw serial conversation.</p></div>
+        <div class="actions"><button class="btn sm" id="btnIgnOff">Sim: ignition off</button><button class="btn sm" id="btnIgnOn">Sim: ignition on</button><button class="btn sm" id="btnUnplug">Sim: unplug adapter</button></div></div>
+      <div class="grid g3" id="connCards"></div>
+      <div class="card" style="margin-top:14px"><div class="view-head" style="margin:0 0 8px"><h3>Serial console (read-only view)</h3><label class="muted"><input type="checkbox" id="chkRaw"> show raw frames</label></div><div class="console" id="console"></div></div>
+    </section>
+
+    <!-- ------------------------------------------------ settings -->
+    <section data-view="settings" class="hidden">
+      <div class="view-head"><div><h2>Settings</h2></div></div>
+      <div class="grid g2">
+        <div class="card"><h3>Live data</h3>
+          <div class="form"><label>Polling pause between cycles<select id="setPoll"><option value="0">Fastest</option><option value="100">100 ms</option><option value="250">250 ms</option><option value="500">500 ms</option><option value="1000">1 s</option></select></label></div>
+        </div>
+        <div class="card"><h3>Data</h3><p class="muted">All data stays in this browser. Back it up or move it to another computer.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="btnExportAll">Export all data</button><label class="btn">Import data<input type="file" id="fileImport" accept=".json" hidden></label><button class="btn" id="btnLock">Lock site now</button></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Manufacturer profiles (odometer copies)</h3>
+        <p class="muted">JSON list of read-only UDS identifiers to query. <b>Only add identifiers you have verified for the exact vehicle</b> (from service information). Wrong identifiers simply return "not supported". Each entry: <span class="mono">{"name","module","tx","rx","did","bytes","scale","unit"}</span>, where <span class="mono">km = raw × scale</span>.</p>
+        <textarea class="inp" id="mfrJson" style="width:100%;min-height:160px"></textarea>
+        <div style="margin-top:8px;display:flex;gap:8px"><button class="btn primary" id="btnSaveMfr">Save profiles</button><button class="btn" id="btnDemoMfr">Load simulator demo profile</button></div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------ help -->
+    <section data-view="help" class="hidden">
+      <div class="view-head"><div><h2>Hardware & help</h2><p>Full documentation, wiring diagram and firmware are in the GitHub repository.</p></div><a class="btn" id="lnkDocs" target="_blank" rel="noopener">Open documentation ↗</a></div>
+      <div class="grid g2" id="helpCards"></div>
+    </section>
+  </main>
+</div>
+
+<div class="toast-wrap" id="toasts"></div>
+<noscript><p style="color:#fff;text-align:center;margin-top:40vh">CFD-420Finder needs JavaScript enabled.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="13" xmlns:c2pa="http://c2pa.org/manifest">
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <style>
+      .box{fill:#f7f8fa;stroke:#1d2230;stroke-width:2;rx:10}
+      .opt{fill:#fff;stroke:#7d838e;stroke-width:1.5;stroke-dasharray:6 4}
+      .t{font-weight:700;font-size:15px}
+      .s{fill:#555;font-size:12px}
+      .pin{font-family:Consolas,monospace;font-size:12px}
+      .w12{stroke:#d12f2f;stroke-width:3;fill:none}
+      .gnd{stroke:#111;stroke-width:3;fill:none}
+      .canh{stroke:#e5a000;stroke-width:3;fill:none}
+      .canl{stroke:#1a7f37;stroke-width:3;fill:none}
+      .k{stroke:#7b3fe4;stroke-width:3;fill:none}
+      .j{stroke:#0d6efd;stroke-width:3;fill:none;stroke-dasharray:2 3}
+      .uart{stroke:#0d6efd;stroke-width:2.5;fill:none}
+      .usb{stroke:#444;stroke-width:4;fill:none}
+      h{font-weight:700}
+    </style>
+  </defs>
+  <rect width="1200" height="860" fill="#ffffff"/>
+  <text x="600" y="34" text-anchor="middle" font-size="22" font-weight="700">CFD-420Finder · wiring diagram</text>
+  <text x="600" y="56" text-anchor="middle" class="s">Build A (recommended, all OBD-II protocols) on top · Build B (CAN-only) below · read-only by design</text>
+
+  <!-- ================= Vehicle OBD port -->
+  <rect class="box" x="30" y="90" width="230" height="330"/>
+  <text x="145" y="116" text-anchor="middle" class="t">Vehicle OBD-II port</text>
+  <text x="145" y="134" text-anchor="middle" class="s">SAE J1962 (female, under dash)</text>
+  <g class="pin">
+    <text x="48" y="166">Pin 2  J1850 Bus+</text>
+    <text x="48" y="188">Pin 4  Chassis ground</text>
+    <text x="48" y="210">Pin 5  Signal ground</text>
+    <text x="48" y="232">Pin 6  CAN-H (ISO 15765)</text>
+    <text x="48" y="254">Pin 7  K-line (ISO 9141/14230)</text>
+    <text x="48" y="276">Pin 10 J1850 Bus−</text>
+    <text x="48" y="298">Pin 14 CAN-L (ISO 15765)</text>
+    <text x="48" y="320">Pin 15 L-line (optional)</text>
+    <text x="48" y="342">Pin 16 +12 V battery (fused)</text>
+  </g>
+  <text x="145" y="378" text-anchor="middle" class="s">Pins 4+5 = ground reference</text>
+  <text x="145" y="396" text-anchor="middle" class="s">Pin 16 is live even with key off</text>
+
+  <!-- ================= Build A: interpreter board -->
+  <rect class="box" x="370" y="90" width="330" height="200"/>
+  <text x="535" y="116" text-anchor="middle" class="t">OBD interpreter board</text>
+  <text x="535" y="134" text-anchor="middle" class="s">STN1110 / STN2120 (e.g. SparkFun OBD-II UART)</text>
+  <text x="535" y="152" text-anchor="middle" class="s">CAN · KWP2000 · ISO 9141-2 · J1850 PWM/VPW</text>
+  <g class="pin">
+    <text x="384" y="186">DB9 / OBD side:</text>
+    <text x="384" y="204">CAN-H/L, K, L, J1850±</text>
+    <text x="384" y="222">+12 V (16), GND (4/5)</text>
+    <text x="560" y="186">UART side:</text>
+    <text x="560" y="204">TX → RX1</text>
+    <text x="560" y="222">RX ← TX1 *</text>
+    <text x="560" y="240">GND — GND</text>
+  </g>
+  <text x="535" y="276" text-anchor="middle" class="s">* 1k/2k divider if board RX is 3.3 V-only</text>
+
+  <!-- OBD → board (cable) -->
+  <path class="w12" d="M260,336 C320,336 310,214 370,214"/>
+  <path class="canh" d="M260,228 C320,228 310,196 370,196"/>
+  <path class="canl" d="M260,294 C320,294 320,202 370,202"/>
+  <path class="k" d="M260,250 C320,250 320,208 370,208"/>
+  <path class="gnd" d="M260,206 C320,206 320,222 370,222"/>
+  <text x="290" y="412" class="s">OBD-II → DB9 cable (e.g. SparkFun CAB-10087)</text>
+
+  <!-- ================= Arduino Mega -->
+  <rect class="box" x="790" y="90" width="230" height="250"/>
+  <text x="905" y="116" text-anchor="middle" class="t">Arduino Mega 2560</text>
+  <text x="905" y="134" text-anchor="middle" class="s">(Build A) firmware: BACKEND_ELM</text>
+  <g class="pin">
+    <text x="806" y="168">D19 RX1 ← board TX</text>
+    <text x="806" y="190">D18 TX1 → board RX</text>
+    <text x="806" y="212">GND — board GND</text>
+    <text x="806" y="234">USB-B → computer</text>
+    <text x="806" y="256">LED13 = link heartbeat</text>
+  </g>
+  <text x="905" y="300" text-anchor="middle" class="s">Powered from USB (5 V)</text>
+  <text x="905" y="318" text-anchor="middle" class="s">Board powered from car pin 16</text>
+  <path class="uart" d="M700,200 L788,164" marker-end="url(#arr)"/>
+  <path class="uart" d="M790,186 L702,218" marker-end="url(#arr)"/>
+  <path class="gnd" d="M700,236 L790,208"/>
+  <text x="745" y="268" text-anchor="middle" class="s">UART</text><text x="745" y="284" text-anchor="middle" class="s">9600 8N1</text>
+
+  <!-- ================= Computer -->
+  <rect class="box" x="1060" y="90" width="120" height="250"/>
+  <text x="1120" y="118" text-anchor="middle" class="t">Computer</text>
+  <text x="1120" y="140" text-anchor="middle" class="s">Chrome / Edge</text>
+  <text x="1120" y="156" text-anchor="middle" class="s">Web Serial API</text>
+  <text x="1120" y="190" text-anchor="middle" class="s">CFD-420Finder</text>
+  <text x="1120" y="206" text-anchor="middle" class="s">web app (HTTPS)</text>
+  <text x="1120" y="240" text-anchor="middle" class="s">USB CDC</text>
+  <text x="1120" y="256" text-anchor="middle" class="s">115200 baud</text>
+  <path class="usb" d="M1020,234 L1060,234"/>
+  <rect class="opt" x="1024" y="270" width="30" height="40"/>
+  <text x="1120" y="290" text-anchor="middle" class="s">◄ USB isolator</text>
+  <text x="1120" y="306" text-anchor="middle" class="s">(recommended)</text>
+
+  <!-- ================= Build B -->
+  <line x1="30" y1="450" x2="1180" y2="450" stroke="#bbb" stroke-dasharray="8 6"/>
+  <text x="30" y="476" font-weight="700" font-size="16">Build B · CAN-only (ISO 15765-4), lowest cost</text>
+
+  <rect class="box" x="390" y="500" width="270" height="200"/>
+  <text x="525" y="526" text-anchor="middle" class="t">MCP2515 CAN module</text>
+  <text x="525" y="544" text-anchor="middle" class="s">+ TJA1050 / MCP2562 transceiver, 8 MHz xtal</text>
+  <g class="pin">
+    <text x="404" y="576">CANH ← OBD pin 6</text>
+    <text x="404" y="596">CANL ← OBD pin 14</text>
+    <text x="404" y="616">GND  — OBD pin 5</text>
+    <text x="404" y="636" fill="#c0282a">Remove 120 Ω termination jumper!</text>
+    <text x="404" y="664">VCC 5V · GND · CS · SO · SI · SCK · INT</text>
+  </g>
+  <path class="canh" d="M260,232 C320,232 300,572 390,572"/>
+  <path class="canl" d="M260,298 C310,298 290,592 390,592"/>
+  <path class="gnd" d="M260,210 C300,210 280,612 390,612"/>
+
+  <rect class="box" x="790" y="500" width="230" height="200"/>
+  <text x="905" y="526" text-anchor="middle" class="t">Arduino Uno / Nano</text>
+  <text x="905" y="544" text-anchor="middle" class="s">firmware: BACKEND_CAN</text>
+  <g class="pin">
+    <text x="806" y="576">D10 → CS     D13 → SCK</text>
+    <text x="806" y="596">D11 → SI     D12 ← SO</text>
+    <text x="806" y="616">D2  ← INT    5V → VCC</text>
+    <text x="806" y="636">A0  ← battery sense</text>
+    <text x="806" y="656">(Mega: 53/52/51/50)</text>
+  </g>
+  <path class="uart" d="M660,600 L788,600" marker-end="url(#arr)"/>
+  <text x="725" y="592" text-anchor="middle" class="s">SPI</text>
+  <path class="usb" d="M1020,640 C1045,640 1040,320 1060,300"/>
+
+  <!-- ================= power & sense -->
+  <rect class="box" x="30" y="730" width="560" height="110"/>
+  <text x="44" y="754" class="t">Battery sense / protection (Build B, or standalone power)</text>
+  <g class="pin">
+    <text x="44" y="778">OBD 16 → 1 A fuse → SS34 Schottky → [SMBJ24A TVS to GND] → 470 µF/35 V</text>
+    <text x="44" y="798">  ├─→ 100 kΩ → A0 → 15 kΩ → GND (+ 5V1 zener &amp; 100 nF on A0)</text>
+    <text x="44" y="818">  └─→ 6–36 V buck → 5 V (only if not USB-powered)</text>
+  </g>
+  <path class="w12" d="M260,340 C300,360 200,700 120,730"/>
+
+  <!-- legend -->
+  <rect x="620" y="730" width="560" height="110" fill="#fafafa" stroke="#ddd"/>
+  <text x="636" y="754" font-weight="700">Legend</text>
+  <line x1="636" y1="772" x2="676" y2="772" class="w12"/><text x="684" y="776">+12 V battery</text>
+  <line x1="800" y1="772" x2="840" y2="772" class="gnd"/><text x="848" y="776">Ground</text>
+  <line x1="940" y1="772" x2="980" y2="772" class="canh"/><text x="988" y="776">CAN-H</text>
+  <line x1="636" y1="798" x2="676" y2="798" class="canl"/><text x="684" y="802">CAN-L</text>
+  <line x1="800" y1="798" x2="840" y2="798" class="k"/><text x="848" y="802">K-line</text>
+  <line x1="940" y1="798" x2="980" y2="798" class="uart"/><text x="988" y="802">UART / SPI</text>
+  <line x1="636" y1="824" x2="676" y2="824" class="usb"/><text x="684" y="828">USB</text>
+  <rect x="800" y="814" width="40" height="16" class="opt"/><text x="848" y="828">Optional part</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTplODAyMGUwYi1iYzMzLTRhMTMtODBjMS0yNDhlZjJmNTU3MGIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaDh+w6nU5zH6nBb/H6w3EaAAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpiMzZmZWY2Yy0xMTMyLTQyNDgtYTdjYy0wMGUzMTEyZjZlYjRscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNomvCDarVv1tN8Dc/e5ZgCzwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggKvPFMB0W1TzlkCwO3/EFcJJTwH3c+OTTvFzeUZ4OLPKkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaKJItFbgG2GLQN30JE8rJxUAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIGhFIVoriI2goockbQkKfsiYfZ6JogyYwz5lNGm13PB5ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSMrZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmU4MDIwZTBiLWJjMzMtNGExMy04MGMxLTI0OGVmMmY1NTcwYi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjg5NTYyNWM3LWQxM2UtNDBjOS1hZjQxLWZiNTM1ZmVlNDA5N3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAq88UwHRbVPOWQLA7f8QVwklPAfdz45NO8XN5Rng4s8qJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggJ0hAA4PG/aH1rV7P9rHJ3CRcEaGHHsV2QaE4VZM3XwuiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg2iF4cuQmPZAZJyNzByIfv240i+tV3B1kWzvMYNHjvep0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQLxNX4dpfeUFkDWuD/umUzq7nKY3iQPgbE9esJ7gaDBU7GX4kwHKrAYBP6JtNNRMPygBzkLUXGgJY6hV/oOrC0Y=</c2pa:manifest></metadata></svg>
