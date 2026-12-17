@@ -1,6 +1,5 @@
 // =============================================================================
 //  Link client: speaks the CFD-420Finder USB line protocol to the firmware
-//  (or to the built-in simulator, which speaks the same protocol).
 //
 //  Transport contract: { open(), close(), write(line), on('line'|'close') }
 // =============================================================================
@@ -52,6 +51,7 @@ export class LinkClient extends Emitter {
     const line = raw.trim();
     if (!line) return;
     this.emit('rx', line);
+    if (this.tap && this.tap(line)) return;   // raw command in progress (link test / DIAG)
     const sp = line.indexOf(' ');
     const tag = sp < 0 ? line : line.slice(0, sp);
     const rest = sp < 0 ? '' : line.slice(sp + 1);
@@ -112,6 +112,22 @@ export class LinkClient extends Emitter {
     const run = this.queue.then(fn, fn);
     this.queue = run.catch(() => {});
     return run;
+  }
+
+  /**
+   * Send a raw adapter command (PING, ECHO, BURST, DIAG, STATS) and collect
+   * reply lines until done(line) returns true. Never used for vehicle requests,
+   * which always go through request() and the read-only check.
+   */
+  command(line, { done, timeoutMs = 3000 }) {
+    if (/^Q\s/i.test(line)) return Promise.reject(new LinkError('USE_REQUEST', 'Vehicle requests must use request()'));
+    return this._serial(() => new Promise((resolve, reject) => {
+      const lines = [];
+      const finish = (err) => { clearTimeout(timer); this.tap = null; err ? reject(err) : resolve(lines); };
+      const timer = setTimeout(() => finish(new LinkError('TIMEOUT', `No complete reply to ${line.split(' ')[0]}`)), timeoutMs);
+      this.tap = (l) => { lines.push(l); if (done(l)) finish(); return true; };
+      this.t.write(line).catch((e) => finish(new LinkError('WRITE', e.message)));
+    }));
   }
 
   hello() {

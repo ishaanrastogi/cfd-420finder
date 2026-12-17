@@ -4,7 +4,7 @@
 <p align="center"><b>CFD CREW · read-only OBD-II vehicle inspection, live diagnostics and meter rollback analysis</b><br>
 Car OBD-II port → Arduino gateway → USB → Chrome web app (Web Serial API)</p>
 
-<p align="center"><a href="https://ishaanrastogi.github.io/cfd-420finder/"><b>▶ Open the web app</b></a> (passphrase protected; built-in simulator works without hardware)</p>
+<p align="center"><a href="https://ishaanrastogi.github.io/cfd-420finder/"><b>▶ Open the web app</b></a> (passphrase protected; needs the Arduino adapter, there is no simulator or demo data)</p>
 
 ---
 
@@ -20,32 +20,40 @@ Car OBD-II port → Arduino gateway → USB → Chrome web app (Web Serial API)<
 
 ## Repository layout
 ```
-firmware/CFD420Finder/   Arduino sketch: config.h, safety.h, backends (STN/ELM, MCP2515, simulator)
+firmware/CFD420Finder/   Main Arduino firmware: config.h, host.cpp (USB protocol), safety.h (firewall),
+                         backend_elm.cpp (STN1110/ELM327, all protocols), backend_can.cpp (MCP2515, CAN)
+firmware/SerialLinkTest/ Stand-alone USB link test sketch (step 1 of the bring-up, no vehicle path)
+tools/serial_link_test.py  PC test tool (pyserial): link, firewall, DIAG and read-only vehicle tests
 webapp/                  Chrome web app (static, deployed to GitHub Pages)
-  js/transport/          Web Serial + built-in simulator
+  js/transport/          Web Serial (the only transport)
   js/protocol/           USB line protocol, ISO-TP reassembly, read-only firewall
   js/obd/                PIDs, DTC decoding + database, readiness, OBD service
   js/analysis/           live rules, health report, rollback analysis
   js/report/             inspection report generator
-docs/                    hardware, wiring diagram, safety, architecture, limitations, deployment
-tests/run-tests.mjs      end-to-end tests (node tests/run-tests.mjs)
+docs/                    schematics, pin mapping, components, safety, architecture, limitations, flashing
+tests/run-tests.mjs      web app unit tests on recorded byte vectors (node tests/run-tests.mjs)
+tests/firmware/          native unit test of the firmware read-only firewall
 ```
 
 ## Documentation
-1. [Hardware: components, wiring diagram, pin connections, power protection](docs/01-hardware.md)
+1. [Hardware: schematics, OBD-II pin mapping, pin connections, component specs, libraries, power protection](docs/01-hardware.md)
 2. [Safety precautions](docs/02-safety.md)
 3. [Communication architecture & USB protocol](docs/03-architecture.md)
 4. [Limitations by feature, manufacturer and model year](docs/04-limitations.md)
 5. [Build, deploy and test: step by step](docs/05-deployment.md)
+6. [Installation, flashing and staged hardware testing](docs/06-flashing-and-testing.md)
 
-## Quick start
+## Quick start (real hardware, in stages)
 ```bash
-# web app locally
-cd webapp && python3 -m http.server 8000   # open http://localhost:8000 in Chrome
-# tests
-node tests/run-tests.mjs
+pip install pyserial
+# 1. USB link: flash firmware/SerialLinkTest, then
+python3 tools/serial_link_test.py --port /dev/ttyACM0        # COM5 on Windows
+# 2. flash firmware/CFD420Finder (backend in config.h), wire the OBD interface, run the same command (DIAG)
+# 3. in the car, ignition ON:
+python3 tools/serial_link_test.py --port /dev/ttyACM0 --vehicle
+# 4. open the web app in Chrome and press "Connect adapter"
 ```
-Firmware: open `firmware/CFD420Finder/CFD420Finder.ino` in Arduino IDE, choose the backend in `config.h`, upload, then press **Connect adapter** in the app.
+Full instructions: [docs/06-flashing-and-testing.md](docs/06-flashing-and-testing.md).
 
 ## Disclaimer
 CFD-420Finder reads standard diagnostic data. It does not replace a qualified technician or dealer-level tools. Rollback analysis reports a suspicion level based on the data available. It cannot prove that mileage is genuine or tampered with.

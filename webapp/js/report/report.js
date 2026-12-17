@@ -57,7 +57,7 @@ export async function buildReportHtml(s) {
 <header>${logo ? `<img src="${logo}" alt="CFD CREW">` : ''}<div>
   <h1>Vehicle Inspection Report</h1>
   <p><b>CFD CREW · CFD-420Finder</b> &nbsp;|&nbsp; Report ${id}</p>
-  <p>Generated ${esc(new Date().toLocaleString())}${s.simulated ? ' &nbsp;|&nbsp; <b style="color:#c0282a">SIMULATED DATA (no real vehicle)</b>' : ''}</p>
+  <p>Generated ${esc(new Date().toLocaleString())}</p>
 </div></header>
 
 <h2>Vehicle</h2>

@@ -1,0 +1,51 @@
+# Compiles both Arduino sketches for every supported board on each push,
+# and runs the native unit test of the firmware's read-only allow-list.
+name: Build Arduino firmware
+
+on:
+  push:
+    paths: ['firmware/**', 'tests/firmware/**', '.github/workflows/firmware.yml']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  safety-unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native test of firmware/CFD420Finder/safety.h
+        run: |
+          g++ -std=c++11 -Wall -Werror -I tests/firmware/shim -I firmware/CFD420Finder \
+              tests/firmware/test_safety.cpp -o test_safety
+          ./test_safety
+
+  compile:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sketch: SerialLinkTest, fqbn: 'arduino:avr:uno',      flags: '' }
+          - { sketch: SerialLinkTest, fqbn: 'arduino:avr:nano',     flags: '' }
+          - { sketch: SerialLinkTest, fqbn: 'arduino:avr:mega',     flags: '' }
+          - { sketch: SerialLinkTest, fqbn: 'arduino:avr:leonardo', flags: '' }
+          - { sketch: CFD420Finder,   fqbn: 'arduino:avr:mega',     flags: '-DCFD_BACKEND=1' }   # Build A
+          - { sketch: CFD420Finder,   fqbn: 'arduino:avr:leonardo', flags: '-DCFD_BACKEND=1' }
+          - { sketch: CFD420Finder,   fqbn: 'arduino:avr:uno',      flags: '-DCFD_BACKEND=1' }   # SoftwareSerial
+          - { sketch: CFD420Finder,   fqbn: 'arduino:avr:uno',      flags: '-DCFD_BACKEND=2' }   # Build B
+          - { sketch: CFD420Finder,   fqbn: 'arduino:avr:nano',     flags: '-DCFD_BACKEND=2' }
+          - { sketch: CFD420Finder,   fqbn: 'arduino:avr:mega',     flags: '-DCFD_BACKEND=2' }
+    name: ${{ matrix.sketch }} · ${{ matrix.fqbn }} ${{ matrix.flags }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install AVR core and libraries
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr
+          arduino-cli lib install "mcp_can@1.5.1"
+      - name: Compile
+        run: |
+          arduino-cli compile --fqbn ${{ matrix.fqbn }} --warnings all \
+            --build-property "compiler.cpp.extra_flags=${{ matrix.flags }}" \
+            firmware/${{ matrix.sketch }}

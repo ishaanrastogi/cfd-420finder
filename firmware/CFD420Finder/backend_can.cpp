@@ -160,4 +160,57 @@ void backendRequest(uint16_t seq, const uint8_t* req, uint8_t n, uint32_t tx, ui
 
 long backendVbatMv() { return analogVbatMv(); }
 
+// Self-test. Uses the MCP2515's internal LOOPBACK mode (frames never reach
+// the CAN pins) and LISTEN-ONLY mode (never transmits, never ACKs).
+void backendDiag() {
+  char line[48];
+  g_link.up = false;
+  g_link.family = FAM_NONE;
+
+  // 1) SPI wiring + controller: begin() resets the chip and verifies its registers.
+  if (CAN0.begin(MCP_ANY, CAN_500KBPS, MCP_CLOCK) != CAN_OK) {
+    hostDiag(F("SPI"), false, "mcp2515_not_responding_check_CS_SO_SI_SCK_VCC");
+    return;
+  }
+  hostDiag(F("SPI"), true, "mcp2515_reset_and_configured");
+
+  // 2) Internal loopback: TX buffer -> RX buffer inside the chip
+  CAN0.setMode(MCP_LOOPBACK);
+  uint8_t tx[8] = { 0xC0, 0xFD, 0x42, 0x00, 0x11, 0x22, 0x33, 0x44 };
+  unsigned long id = 0; uint8_t len = 0; uint8_t rxb[8];
+  while (CAN0.checkReceive() == CAN_MSGAVAIL) CAN0.readMsgBuf(&id, &len, rxb);
+  CAN0.sendMsgBuf(0x123, 0, 8, tx);
+  bool got = false;
+  uint32_t t0 = millis();
+  while (millis() - t0 < 100 && !got) {
+    if (CAN0.checkReceive() == CAN_MSGAVAIL) {
+      CAN0.readMsgBuf(&id, &len, rxb);
+      got = ((id & 0x1FFFFFFFUL) == 0x123) && len == 8 && memcmp(tx, rxb, 8) == 0;
+    }
+  }
+  hostDiag(F("LOOPBACK"), got, got ? "frame_returned_intact" : "no_frame_check_INT_pin_and_module");
+
+  // 3) Passive bus check at both OBD bit rates (receive only)
+  const uint8_t rates[2] = { CAN_500KBPS, CAN_250KBPS };
+  for (uint8_t r = 0; r < 2; r++) {
+    CAN0.begin(MCP_ANY, rates[r], MCP_CLOCK);
+    CAN0.setMode(MCP_LISTENONLY);
+    uint16_t frames = 0;
+    t0 = millis();
+    while (millis() - t0 < 300) {
+      if (CAN0.checkReceive() == CAN_MSGAVAIL) { CAN0.readMsgBuf(&id, &len, rxb); frames++; }
+    }
+    bool err = CAN0.checkError() == CAN_CTRLERROR;
+    snprintf(line, sizeof(line), "frames=%u errors=%s", frames, err ? "yes" : "no");
+    if (r == 0) hostDiag(F("BUS_500K"), frames > 0 && !err, line);
+    else        hostDiag(F("BUS_250K"), frames > 0 && !err, line);
+  }
+
+  // 4) Battery sense
+  long mv = analogVbatMv();
+  snprintf(line, sizeof(line), "%ld_mV", mv);
+  hostDiag(F("VBAT"), mv > 9000, mv > 9000 ? line : "below_9V_not_connected_or_divider_wrong");
+  CAN0.setMode(MCP_LISTENONLY);
+}
+
 #endif  // BACKEND_CAN

@@ -6,7 +6,6 @@
 import { PASSPHRASE_SHA256, PASSPHRASE_SALT, APP_VERSION, DOCS_URL, REPO_URL } from './config.js';
 import { sleep } from './core/emitter.js';
 import { WebSerialTransport, webSerialSupported } from './transport/webserial.js';
-import { SimulatorTransport, SCENARIOS } from './transport/simulator.js';
 import { LinkClient } from './protocol/link.js';
 import { ObdService, NRC_TEXT } from './obd/obd.js';
 import { PIDS, FAST_PIDS } from './obd/pids.js';
@@ -132,9 +131,6 @@ function log(line, kind = 'info') {
 //  Top bar / connection controls
 // ---------------------------------------------------------------------------
 function initTopbar() {
-  const sel = $('#selSim');
-  for (const [k, sc] of Object.entries(SCENARIOS)) sel.insertAdjacentHTML('beforeend', `<option value="${k}">Simulate: ${esc(sc.label)}</option>`);
-  sel.addEventListener('change', () => { if (sel.value) startSimulator(sel.value); sel.value = ''; });
   $('#btnConnect').addEventListener('click', connectSerialInteractive);
   $('#btnDisconnect').addEventListener('click', () => disconnect('Disconnected by user'));
   if (!webSerialSupported()) {
@@ -144,23 +140,25 @@ function initTopbar() {
 
 function setStatus() {
   const a = $('#dotAdapter'), v = $('#dotVehicle');
-  const sim = S.transport?.kind === 'simulator';
+  const linktest = S.adapter?.backend === 'LINKTEST';
   a.className = 'dot ' + (S.transport?.isOpen ? 'good' : '');
-  $('#txtAdapter').textContent = S.transport?.isOpen ? (sim ? 'Simulator' : `Adapter ${S.adapter?.backend ?? ''} v${S.adapter?.fw ?? '?'}`) : 'No adapter';
+  $('#txtAdapter').textContent = S.transport?.isOpen ? (S.adapter ? `Adapter ${S.adapter.backend} v${S.adapter.fw}` : 'Adapter: identifying…') : 'No adapter';
   const vt = { idle: ['', 'Vehicle not connected'], adapter: ['busy', 'Checking adapter…'], probing: ['warn', 'Waiting for vehicle: ignition ON?'], linked: ['good', 'Vehicle connected'], lost: ['bad', 'Vehicle link lost: retrying'] }[S.phase];
   v.className = `dot ${vt[0]}`;
   $('#txtVehicle').textContent = vt[1];
   $('#txtProto').textContent = S.link?.link?.protocol ? S.link.link.protocol : 'Protocol —';
   $('#txtVolt').textContent = S.voltage != null ? `${S.voltage.toFixed(1)} V` : '— V';
-  $('#simBadge').classList.toggle('hidden', !sim);
+  $('#linktestBadge').classList.toggle('hidden', !linktest);
   $('#btnDisconnect').classList.toggle('hidden', !S.transport);
   $('#btnConnect').classList.toggle('hidden', !!S.transport);
   const linked = S.phase === 'linked';
   $('#btnScan').disabled = !linked;
   $('#btnRecord').disabled = !linked;
+  $('#btnLinkTest').disabled = !S.adapter;
+  $('#btnDiag').disabled = !S.adapter;
   $('#btnMfrRead').disabled = !linked || !(S.link?.link.family || '').startsWith('CAN');
   const sub = {
-    idle: 'Connect the adapter (or start the simulator) and switch the ignition on.',
+    idle: 'Plug the CFD-420Finder adapter into USB, press Connect adapter, then switch the ignition on.',
     adapter: 'Talking to the adapter…',
     probing: 'Adapter ready. Plug into the OBD-II port and turn the ignition ON (engine running for live data). Searching protocols…',
     linked: `Reading ${S.supportedPids.length} supported parameters from ${S.ecus.map((e) => e.name).join(', ') || 'the vehicle'}.`,
@@ -205,14 +203,6 @@ async function openSerial(port) {
   await attachTransport(t);
 }
 
-async function startSimulator(key) {
-  await disconnect();
-  const t = new SimulatorTransport(key);
-  await t.open();
-  toast(`Simulator started: ${SCENARIOS[key].label}. All values are synthetic.`);
-  await attachTransport(t);
-}
-
 async function attachTransport(t) {
   S.transport = t;
   S.link = new LinkClient(t);
@@ -238,6 +228,12 @@ async function attachTransport(t) {
   if (!hello) { toast('The device did not answer. Is the CFD-420Finder firmware flashed and the baud rate 115200?', 'bad'); await disconnect(); return; }
   S.adapter = hello;
   log(`Adapter: CFD420 firmware ${hello.fw}, backend ${hello.backend}, protocol v${hello.proto}`);
+  if (hello.backend === 'LINKTEST') {
+    setStatus();
+    toast('SerialLinkTest firmware detected: USB link only, no vehicle interface. Open Connection → Run link test.', 'good');
+    location.hash = '#connection';
+    return;
+  }
   vehicleLoop(++S.runId);
 }
 
@@ -460,7 +456,7 @@ function renderFindings() {
 
 function startRecording() {
   const v = store.vehicle();
-  S.recorder = new SessionRecorder({ vehicleId: v?.id ?? null, vehicleName: vehicleName(v), protocol: S.link?.link.protocol, simulated: S.transport?.kind === 'simulator' });
+  S.recorder = new SessionRecorder({ vehicleId: v?.id ?? null, vehicleName: vehicleName(v), protocol: S.link?.link.protocol });
   $('#btnRecord').textContent = '■ Stop recording';
   toast('Recording live data to the historical log.');
 }
@@ -620,7 +616,7 @@ function snapshot() {
     unsupportedPids: S.supportedPids.length ? Object.keys(PIDS).map(Number).filter((p) => !S.supportedPids.includes(p)) : [],
     dtcs: S.dtcs, monitorStatus: S.monitorStatus, freezeFrame: S.freezeFrame, liveFindings: S.liveFindings,
     latest: S.latest, voltage: S.voltage, vehicleInfo: S.vehicleInfo, stats: S.link?.stats, health: S.health,
-    rollback: S.rollback, vehicle: store.vehicle(), simulated: S.transport?.kind === 'simulator', mileage: S.mileage,
+    rollback: S.rollback, vehicle: store.vehicle(), mileage: S.mileage,
   };
 }
 
@@ -742,7 +738,7 @@ function renderRollback() {
 // ---------------------------------------------------------------------------
 async function renderLogs() {
   const list = await listSessions().catch(() => []);
-  $('#sessionTable').innerHTML = list.length ? list.map((s) => `<tr><td>${fmtTime(s.started)}</td><td>${esc(s.vehicleName)}${s.simulated ? ' <span class="tag">simulated</span>' : ''}</td><td>${s.ended ? Math.round((s.ended - s.started) / 1000) + ' s' : '—'}</td><td class="num">${s.samples}</td><td class="mono">${esc(s.protocol)}</td>
+  $('#sessionTable').innerHTML = list.length ? list.map((s) => `<tr><td>${fmtTime(s.started)}</td><td>${esc(s.vehicleName)}</td><td>${s.ended ? Math.round((s.ended - s.started) / 1000) + ' s' : '—'}</td><td class="num">${s.samples}</td><td class="mono">${esc(s.protocol)}</td>
     <td style="white-space:nowrap"><button class="btn sm" data-open="${s.id}">View</button> <button class="btn sm" data-csv="${s.id}">CSV</button> <button class="btn sm danger" data-del="${s.id}">Delete</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="muted">No recordings yet. Press "Record log" on the dashboard while connected.</td></tr>';
   $('#sessionTable').onclick = async (e) => {
@@ -798,18 +794,12 @@ function renderReportChecklist() {
     [(v?.records ?? []).length >= 2, 'At least two service records entered'],
     [!!S.rollback, 'Rollback analysis run'],
   ];
-  $('#reportChecklist').innerHTML = items.map(([ok, t]) => `<div style="margin:6px 0">${ok ? '✅' : '⬜'} ${esc(t)}</div>`).join('') + (S.transport?.kind === 'simulator' ? '<div class="notice warn" style="margin-top:10px">The current session uses the <b>simulator</b>. Reports will be marked SIMULATED DATA.</div>' : '');
+  $('#reportChecklist').innerHTML = items.map(([ok, t]) => `<div style="margin:6px 0">${ok ? '✅' : '⬜'} ${esc(t)}</div>`).join('');
 }
 
 // ---------------------------------------------------------------------------
 //  Settings / connection / help
 // ---------------------------------------------------------------------------
-const DEMO_MFR = [
-  { name: 'Instrument cluster odometer (SIMULATOR DEMO)', module: 'Cluster', tx: '714', rx: '77E', did: '2203', bytes: 3, scale: 1, unit: 'km' },
-  { name: 'ECM stored total distance (SIMULATOR DEMO)', module: 'ECM', tx: '7E0', rx: '7E8', did: 'F40D', bytes: 3, scale: 1, unit: 'km' },
-  { name: 'TCM stored total distance (SIMULATOR DEMO)', module: 'TCM', tx: '7E1', rx: '7E9', did: 'F40D', bytes: 3, scale: 1, unit: 'km' },
-];
-
 function initSettings() {
   $('#setPoll').value = String(store.settings.pollMs ?? 250);
   $('#setPoll').addEventListener('change', (e) => store.setSetting('pollMs', Number(e.target.value)));
@@ -822,7 +812,6 @@ function initSettings() {
       store.setMfrProfiles(p); toast('Manufacturer profiles saved.', 'good');
     } catch (e) { toast(`Invalid JSON: ${e.message}`, 'bad'); }
   });
-  $('#btnDemoMfr').addEventListener('click', () => { $('#mfrJson').value = JSON.stringify(DEMO_MFR, null, 2); toast('Demo profile loaded. It only works with the simulator. Press Save.'); });
   $('#btnExportAll').addEventListener('click', () => downloadText(`cfd420-backup-${new Date().toISOString().slice(0, 10)}.json`, store.exportAll(), 'application/json'));
   $('#fileImport').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -832,10 +821,110 @@ function initSettings() {
 }
 
 function initConnectionView() {
-  $('#btnIgnOff').addEventListener('click', () => { if (S.transport?.kind === 'simulator') { S.transport.setIgnition(false); toast('Simulator: ignition OFF'); } else toast('Only available in the simulator.'); });
-  $('#btnIgnOn').addEventListener('click', () => { if (S.transport?.kind === 'simulator') { S.transport.setIgnition(true); toast('Simulator: ignition ON'); } else toast('Only available in the simulator.'); });
-  $('#btnUnplug').addEventListener('click', () => { if (S.transport?.kind === 'simulator') S.transport.unplug(); else toast('Only available in the simulator.'); });
+  $('#btnLinkTest').addEventListener('click', runLinkTest);
+  $('#btnDiag').addEventListener('click', runDiag);
   setInterval(() => { if (!$('section[data-view=connection]').classList.contains('hidden')) renderConnection(); }, 2000);
+}
+
+// ---------------------------------------------------------------------------
+//  USB link test (real adapter; identical checks to tools/serial_link_test.py)
+// ---------------------------------------------------------------------------
+function crc8(bytes) {
+  let c = 0;
+  for (const b of bytes) { c ^= b; for (let i = 0; i < 8; i++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 0xff : (c << 1) & 0xff; }
+  return c;
+}
+
+async function runLinkTest() {
+  if (!S.link) return;
+  const out = $('#linkTestOut');
+  const rows = [];
+  const show = () => { out.innerHTML = `<table class="data"><thead><tr><th>Test</th><th>Result</th><th>Details</th></tr></thead><tbody>${rows.map(([n, ok, d]) => `<tr><td>${esc(n)}</td><td>${ok === null ? '<span class="status s-unavailable">running</span>' : ok ? '<span class="status s-good">pass</span>' : '<span class="status s-critical">fail</span>'}</td><td class="mono">${esc(d)}</td></tr>`).join('')}</tbody></table>`; };
+  const check = (n, ok, d) => { rows.push([n, ok, d]); show(); };
+  $('#btnLinkTest').disabled = true;
+  const wasRunning = S.phase === 'linked' || S.phase === 'probing' || S.phase === 'lost';
+  S.runId++;                       // pause vehicle polling during the test
+  await sleep(300);
+  try {
+    // 1 latency
+    const lat = [];
+    for (let i = 0; i < 30; i++) {
+      const t0 = performance.now();
+      try { await S.link.command('PING', { done: (l) => l.startsWith('PONG'), timeoutMs: 1000 }); lat.push(performance.now() - t0); } catch { /* counted */ }
+    }
+    lat.sort((a, b) => a - b);
+    check('PING round trips', lat.length === 30 && lat.at(-1) < 200, lat.length ? `${lat.length}/30 · min ${lat[0].toFixed(1)} ms · avg ${(lat.reduce((a, b) => a + b, 0) / lat.length).toFixed(1)} ms · max ${lat.at(-1).toFixed(1)} ms` : 'no replies');
+    // 2 integrity
+    let bad = 0;
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_:.';
+    for (let i = 0; i < 50; i++) {
+      const len = 1 + Math.floor(Math.random() * 80);
+      const txt = Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      try {
+        const r = await S.link.command(`ECHO ${txt}`, { done: (l) => l.startsWith('ECHO'), timeoutMs: 1000 });
+        if (r.at(-1) !== `ECHO ${txt}`) bad++;
+      } catch { bad++; }
+    }
+    check('ECHO data integrity', bad === 0, `${50 - bad}/50 strings returned intact`);
+    // 3 throughput
+    const N = 400;
+    const t0 = performance.now();
+    const lines = await S.link.command(`BURST ${N}`, { done: (l) => l.startsWith('BURST_END') || l.startsWith('E 0'), timeoutMs: 15000 });
+    const dt = (performance.now() - t0) / 1000;
+    let ok = 0, err = 0, bytes = 0, expect = 0;
+    for (const l of lines) {
+      if (!l.startsWith('B ')) continue;
+      bytes += l.length + 1;
+      const [, idx, crc, hex] = l.split(' ');
+      const payload = hex.match(/../g).map((h) => parseInt(h, 16));
+      const want = Array.from({ length: 16 }, (_, k) => (Number(idx) * 31 + k * 7) & 0xff);
+      if (Number(idx) === expect && parseInt(crc, 16) === crc8(payload) && payload.every((b, k) => b === want[k])) ok++; else err++;
+      expect++;
+    }
+    check('BURST throughput + CRC', ok === N && err === 0, `${ok}/${N} lines valid · ${err} errors · ${(bytes / dt / 1024).toFixed(1)} KiB/s`);
+    // 4 robustness
+    const longR = await S.link.command('X'.repeat(150), { done: (l) => l.startsWith('E 0'), timeoutMs: 1000 }).catch(() => []);
+    check('Over-long line rejected', longR.some((l) => l.includes('LINE_TOO_LONG')), longR.at(-1) ?? 'no reply');
+    const unk = await S.link.command('NOT_A_COMMAND', { done: (l) => l.startsWith('E 0'), timeoutMs: 1000 }).catch(() => []);
+    check('Unknown command rejected', unk.some((l) => l.includes('UNKNOWN_CMD')), unk.at(-1) ?? 'no reply');
+    // 5 firewall on the Arduino itself (bypasses the app firewall on purpose: sends raw lines)
+    const fw = [];
+    for (const req of ['04', '14', '2E1234AA', '2F', '1101']) {
+      const rr = await new Promise((resolve) => {
+        const timer = setTimeout(() => { S.link.tap = null; resolve('timeout'); }, 1500);
+        S.link.tap = (l) => { if (l.startsWith('E 77')) { clearTimeout(timer); S.link.tap = null; resolve(l); } return l.startsWith('E 77'); };
+        S.transport.write(`Q 77 ${req}`);
+      });
+      fw.push(`${req}→${rr.replace('E 77 ', '')}`);
+    }
+    const linktest = S.adapter?.backend === 'LINKTEST';
+    check('Firmware refuses write/clear/actuate', fw.every((x) => x.includes(linktest ? 'NOLINK' : 'BLOCKED')), fw.join(' · '));
+    const st = await S.link.command('STATS', { done: (l) => l.startsWith('STATS'), timeoutMs: 1000 }).catch(() => []);
+    check('Adapter statistics', st.length > 0, st.at(-1) ?? 'no reply');
+    const allOk = rows.every((r) => r[1]);
+    toast(allOk ? 'USB link test passed.' : 'USB link test found problems. See the table.', allOk ? 'good' : 'bad');
+  } catch (e) {
+    check('Link test aborted', false, e.message);
+  }
+  $('#btnLinkTest').disabled = false;
+  if (wasRunning && S.transport?.isOpen && S.adapter?.backend !== 'LINKTEST') { S.phase = 'probing'; vehicleLoop(++S.runId); }
+}
+
+async function runDiag() {
+  if (!S.link) return;
+  $('#btnDiag').disabled = true;
+  const wasRunning = S.adapter?.backend !== 'LINKTEST';
+  S.runId++;
+  await sleep(300);
+  try {
+    const lines = await S.link.command('DIAG', { done: (l) => l === 'DIAG END', timeoutMs: 20000 });
+    const items = lines.filter((l) => l.startsWith('DIAG ') && l !== 'DIAG END').map((l) => l.split(' '));
+    $('#linkTestOut').innerHTML = `<h3 style="margin:6px 0">Adapter self-test</h3><table class="data"><thead><tr><th>Item</th><th>Result</th><th>Details</th></tr></thead><tbody>${items.map(([, item, res, ...rest]) => `<tr><td>${esc(item)}</td><td>${res === 'OK' ? '<span class="status s-good">ok</span>' : '<span class="status s-critical">fail</span>'}</td><td class="mono">${esc(rest.join(' ').replace(/_/g, ' '))}</td></tr>`).join('')}</tbody></table>
+      <p class="muted">The self-test only checks the Arduino ↔ interface wiring and the supply voltage. Bus checks are receive-only; no request is sent to the vehicle.</p>`;
+  } catch (e) { toast(`Self-test failed: ${e.message}`, 'bad'); }
+  $('#btnDiag').disabled = false;
+  S.link.link.up = false;
+  if (wasRunning && S.transport?.isOpen) { S.phase = 'probing'; setStatus(); vehicleLoop(++S.runId); }
 }
 
 function renderConnection() {
@@ -853,10 +942,10 @@ function initHelp() {
   $('#lnkDocs').href = DOCS_URL;
   const cards = [
     ['What you need', `<ul><li>Arduino Mega 2560 (or Uno/Nano for CAN-only)</li><li>OBD interface: STN1110/STN2120 board (e.g. SparkFun OBD-II UART) for all protocols, <i>or</i> MCP2515 + TJA1050/MCP2562 CAN module for CAN-only</li><li>OBD-II (J1962) male cable / DB9 cable</li><li>1 A fuse, TVS diode, buck converter (if powering from the car)</li><li>USB cable to a computer with Chrome/Edge</li></ul>`],
-    ['First connection', `<ol><li>Flash the firmware (Arduino IDE, select backend in <span class="mono">config.h</span>)</li><li>Plug the adapter into USB → <b>Connect adapter</b> → pick the port</li><li>Plug into the car's OBD-II port (under the dashboard, driver side)</li><li>Ignition ON. The app finds the protocol and starts reading automatically</li></ol>`],
+    ['First connection (in stages)', `<ol><li><b>USB link:</b> flash <span class="mono">firmware/SerialLinkTest</span>, then <b>Connect adapter</b> → <i>Connection</i> → <b>Run link test</b> (or <span class="mono">tools/serial_link_test.py</span>)</li><li><b>Adapter:</b> flash <span class="mono">firmware/CFD420Finder</span> with your backend in <span class="mono">config.h</span>, wire the OBD interface, run <b>Adapter self-test</b></li><li><b>Vehicle:</b> plug into the OBD-II port, ignition ON. The app detects the protocol and starts reading</li></ol><a href="${REPO_URL}/blob/main/docs/06-flashing-and-testing.md" target="_blank" rel="noopener">Flashing &amp; testing guide</a> · <a href="${REPO_URL}/blob/main/docs/01-hardware.md" target="_blank" rel="noopener">Schematics &amp; pin mapping</a>`],
     ['Safety', `<ul><li>Read-only: clearing codes, actuator tests and writes are blocked in both the firmware and the app</li><li>Never operate the app while driving. Use a passenger or a data logger session</li><li>Keep cables clear of pedals and the steering column</li><li>Unplug when parked for long periods (the adapter draws battery current)</li></ul>`],
     ['Limitations', `<ul><li>Generic OBD-II covers mainly engine & emissions. ABS, airbag, body and many gearbox faults need manufacturer protocols</li><li>Which parameters exist depends on the car; unsupported ones are shown as such</li><li>No universal odometer in OBD-II (PID A6 only on some newer cars)</li><li>Rollback analysis gives a suspicion level, never proof</li></ul>`],
-    ['Browser requirements', `Web Serial works in desktop <b>Chrome / Edge 89+</b> on Windows, macOS, Linux and ChromeOS, over HTTPS or localhost. Not in Firefox/Safari or mobile browsers. The simulator works everywhere.`],
+    ['Browser requirements', `Web Serial works in desktop <b>Chrome / Edge 89+</b> on Windows, macOS, Linux and ChromeOS, over HTTPS or localhost. Not in Firefox/Safari or mobile browsers.`],
     ['Source & documentation', `Firmware, wiring diagram, BOM and guides: <a href="${REPO_URL}" target="_blank" rel="noopener">${REPO_URL.replace('https://', '')}</a><br><span class="muted">App version ${APP_VERSION}</span>`],
   ];
   $('#helpCards').innerHTML = cards.map(([t, b]) => `<div class="card"><h3>${t}</h3>${b}</div>`).join('');

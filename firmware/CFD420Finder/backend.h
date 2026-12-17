@@ -39,10 +39,14 @@ void        backendRequest(uint16_t seq, const uint8_t* req, uint8_t n,
                            uint32_t txId, uint32_t rxId);
 // Battery / OBD pin-16 voltage in millivolts, or -1 if unavailable.
 long        backendVbatMv();
+// Hardware self-test of the Arduino <-> interface wiring. Must NOT transmit
+// anything onto the vehicle bus. Prints "DIAG <item> <result> ..." lines.
+void        backendDiag();
 
 // ---- helpers shared by backends (CFD420Finder.ino) -------------------------
 void hostFrame(uint16_t seq, const char* hdr, const uint8_t* d, uint8_t n);
 void hostDone(uint16_t seq, uint16_t frames);
 void hostError(uint16_t seq, const __FlashStringHelper* code);
 void hostInfo(const __FlashStringHelper* msg);
+void hostDiag(const __FlashStringHelper* item, bool ok, const char* detail);
 long analogVbatMv();

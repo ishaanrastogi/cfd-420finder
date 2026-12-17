@@ -1,8 +1,9 @@
 // =============================================================================
 //  CFD-420Finder test suite (no dependencies): `node tests/run-tests.mjs`
-//  Runs the real web-app modules against the built-in simulator, so it covers
-//  the line protocol, ISO-TP reassembly, PID decoding, DTC parsing, health and
-//  rollback analysis end to end. Also run by the GitHub Pages workflow.
+//  Unit tests of the web app's decoding/analysis code using fixed byte
+//  vectors from the SAE J1979 / ISO 15765 formats. These check the maths and
+//  parsing only. They do not replace testing on real hardware: for that use
+//  firmware/SerialLinkTest + tools/serial_link_test.py (docs/05-flashing.md).
 // =============================================================================
 import assert from 'node:assert/strict';
 import { checkRequest } from '../webapp/js/protocol/safety.js';
@@ -10,9 +11,6 @@ import { assemble } from '../webapp/js/protocol/isotp.js';
 import { decodeDtcBytes, parseDtcMessage, describeDtc, codeScope } from '../webapp/js/obd/dtc.js';
 import { decodePid, parseMode01, decodeSupportBitmap } from '../webapp/js/obd/pids.js';
 import { decodeMonitorStatus } from '../webapp/js/obd/readiness.js';
-import { LinkClient } from '../webapp/js/protocol/link.js';
-import { ObdService } from '../webapp/js/obd/obd.js';
-import { SimulatorTransport } from '../webapp/js/transport/simulator.js';
 import { analyseRollback } from '../webapp/js/analysis/rollback.js';
 import { buildHealthReport } from '../webapp/js/analysis/health.js';
 import { evaluateLiveRules } from '../webapp/js/analysis/live-rules.js';
@@ -85,7 +83,7 @@ await test('PID formulas', () => {
   assert.equal(decodePid(0x05, [0x7b])[0].value, 83);
   assert.equal(decodePid(0x06, [0x80])[0].value, 0);
   assert.equal(decodePid(0x42, [0x36, 0xb0])[0].value, 14);
-  assert.equal(decodePid(0xa6, [0x00, 0x07, 0x5b, 0xcd])[0].value, 48225.3);
+  assert.equal(decodePid(0xa6, [0x00, 0x07, 0x5b, 0xcd])[0].value, 48225.3);  // 0x00075BCD / 10
   const multi = parseMode01([0x0c, 0x1a, 0xf8, 0x0d, 0x32, 0x05, 0x7b]);
   assert.deepEqual([...multi.keys()], [0x0c, 0x0d, 0x05]);
   assert.deepEqual(decodeSupportBitmap(0, [0xbe, 0x1f, 0xa8, 0x13]).slice(0, 5), [1, 3, 4, 5, 6]);
@@ -96,68 +94,6 @@ await test('readiness', () => {
   assert.equal(r.dtcCount, 1);
   assert.equal(r.monitors.find((m) => m.name === 'Catalyst').complete, false);
   assert.equal(r.monitors.find((m) => m.name === 'Oxygen sensor').complete, false);
-});
-
-console.log('End-to-end against simulator');
-async function connect(scenario) {
-  const sim = new SimulatorTransport(scenario);
-  await sim.open();
-  const link = new LinkClient(sim);
-  const hello = await link.hello();
-  assert.equal(hello.backend, 'SIM-WEB');
-  const l = await link.initVehicle();
-  assert.equal(l.up, true);
-  const obd = new ObdService(link);
-  await obd.discover();
-  return { sim, link, obd };
-}
-for (const sc of ['healthy', 'faults', 'rollback', 'legacy']) {
-  await test(`scenario ${sc}: discover, live data, DTCs, vehicle info`, async () => {
-    const { obd, link, sim } = await connect(sc);
-    assert.ok(obd.ecus.length >= 1);
-    assert.ok(obd.isSupported(0x0c));
-    const live = await obd.readPids([0x0c, 0x0d, 0x05, 0x04, 0x11, 0x06, 0x07]);
-    assert.ok(live.get(0x0c).channels[0].value > 0);
-    const stored = await obd.readDtcs(0x03);
-    const ms = await obd.readMonitorStatus();
-    const info = await obd.readVehicleInfo();
-    assert.equal(info.vin, sim.s.vin);
-    assert.deepEqual(stored.codes.map((c) => c.code).sort(), [...sim.s.stored].sort());
-    if (sc === 'faults') {
-      const perm = await obd.readDtcs(0x0a);
-      assert.deepEqual(perm.codes.map((c) => c.code), ['P0302']);
-      assert.equal(ms.mil, true);
-      const pend = await obd.readDtcs(0x07);
-      assert.deepEqual(pend.codes.map((c) => c.code), ['P0420']);
-    }
-    if (sc === 'healthy') {
-      const m = await obd.readMileageData();
-      assert.ok(m[0xa6].supported && m[0xa6].channels[0].value >= 48210);
-      assert.equal(info.iupr.ignitionCycles, 4100);
-    }
-    if (sc === 'rollback') {
-      const m = await obd.readMileageData();
-      assert.equal(m[0xa6].supported, false);
-      assert.equal(m[0x7f].channels[0].value, 4920);
-      assert.equal(info.iupr.ignitionCycles, 21400);
-      const did = await obd.readDid({ tx: 0x714, rx: 0x77e, did: 0x2203 });
-      assert.equal(did.ok, true);
-      assert.equal((did.data[0] << 16) | (did.data[1] << 8) | did.data[2], 61980);
-    }
-    if (sc === 'legacy') {
-      const perm = await obd.readDtcs(0x0a);
-      assert.equal(perm.codes.length, 0);
-    }
-    await assert.rejects(link.request([0x04]), /not a read-only service/);
-    link.dispose();
-  });
-}
-await test('ignition off -> link refuses gracefully', async () => {
-  const { sim, link } = await connect('healthy');
-  sim.setIgnition(false);
-  await assert.rejects(link.request([1, 0x0c]), (e) => e.code === 'LINKLOST' || e.code === 'NOLINK');
-  const l = await link.initVehicle();
-  assert.equal(l.up, false);
 });
 
 console.log('Analysis');

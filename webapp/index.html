@@ -49,13 +49,10 @@
       <span class="pill" title="OBD protocol"><span id="txtProto">Protocol —</span></span>
       <span class="pill" title="Battery / OBD pin 16 voltage"><span id="txtVolt">— V</span></span>
       <span class="pill" title="Samples per second"><span id="txtRate">— Hz</span></span>
-      <span class="badge-sim hidden" id="simBadge">SIMULATION</span>
+      <span class="badge-sim hidden" id="linktestBadge">LINK-TEST FIRMWARE</span>
     </div>
     <div class="actions">
       <button class="btn primary" id="btnConnect">Connect adapter</button>
-      <select class="btn" id="selSim" title="Run without hardware">
-        <option value="">Simulator…</option>
-      </select>
       <button class="btn hidden" id="btnDisconnect">Disconnect</button>
     </div>
   </header>
@@ -79,7 +76,7 @@
     <!-- ------------------------------------------------ dashboard -->
     <section data-view="dashboard">
       <div class="view-head">
-        <div><h2>Live diagnostic dashboard</h2><p id="dashSub">Connect the adapter (or start the simulator) and switch the ignition on.</p></div>
+        <div><h2>Live diagnostic dashboard</h2><p id="dashSub">Plug the CFD-420Finder adapter into USB, press Connect adapter, then switch the ignition on.</p></div>
         <div class="actions">
           <button class="btn" id="btnRecord" disabled>● Record log</button>
           <select class="btn" id="selAddChart"><option value="">+ Add graph…</option></select>
@@ -204,8 +201,14 @@
     <!-- ------------------------------------------------ connection -->
     <section data-view="connection" class="hidden">
       <div class="view-head"><div><h2>Connection & console</h2><p>Adapter details, link statistics and the raw serial conversation.</p></div>
-        <div class="actions"><button class="btn sm" id="btnIgnOff">Sim: ignition off</button><button class="btn sm" id="btnIgnOn">Sim: ignition on</button><button class="btn sm" id="btnUnplug">Sim: unplug adapter</button></div></div>
+        </div>
       <div class="grid g3" id="connCards"></div>
+      <div class="card" style="margin-top:14px">
+        <div class="view-head" style="margin:0 0 8px"><div><h3>USB serial link test (real hardware)</h3>
+          <p class="muted" style="margin:4px 0 0">Checks the Arduino ↔ computer link only: latency (PING), data integrity (ECHO), throughput with CRC (BURST), error handling and the read-only firewall. Works with the SerialLinkTest sketch or the main firmware. Nothing is sent to the car.</p></div>
+          <div class="actions"><button class="btn primary" id="btnLinkTest" disabled>Run link test</button><button class="btn" id="btnDiag" disabled>Adapter self-test</button></div></div>
+        <div id="linkTestOut"><div class="empty">Connect the adapter first.</div></div>
+      </div>
       <div class="card" style="margin-top:14px"><div class="view-head" style="margin:0 0 8px"><h3>Serial console (read-only view)</h3><label class="muted"><input type="checkbox" id="chkRaw"> show raw frames</label></div><div class="console" id="console"></div></div>
     </section>
 
@@ -223,7 +226,7 @@
       <div class="card" style="margin-top:14px"><h3>Manufacturer profiles (odometer copies)</h3>
         <p class="muted">JSON list of read-only UDS identifiers to query. <b>Only add identifiers you have verified for the exact vehicle</b> (from service information). Wrong identifiers simply return "not supported". Each entry: <span class="mono">{"name","module","tx","rx","did","bytes","scale","unit"}</span>, where <span class="mono">km = raw × scale</span>.</p>
         <textarea class="inp" id="mfrJson" style="width:100%;min-height:160px"></textarea>
-        <div style="margin-top:8px;display:flex;gap:8px"><button class="btn primary" id="btnSaveMfr">Save profiles</button><button class="btn" id="btnDemoMfr">Load simulator demo profile</button></div>
+        <div style="margin-top:8px;display:flex;gap:8px"><button class="btn primary" id="btnSaveMfr">Save profiles</button></div>
       </div>
     </section>
 

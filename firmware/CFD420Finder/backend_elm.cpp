@@ -14,14 +14,20 @@
 #if CFD_BACKEND == BACKEND_ELM
 #include "backend.h"
 
-#if ELM_USE_SOFTSERIAL
+// Boards without a second hardware UART (Uno, Nano, Pro Mini) fall back to
+// SoftwareSerial automatically; on those keep ELM_BAUD at 9600.
+#if ELM_USE_SOFTSERIAL || !defined(HAVE_HWSERIAL1)
   #include <SoftwareSerial.h>
   static SoftwareSerial elm(ELM_SOFT_RX_PIN, ELM_SOFT_TX_PIN);
 #else
   #define elm Serial1
 #endif
 
-static char     s_buf[600];      // one full interpreter reply (up to the '>' prompt)
+#if defined(RAMEND) && RAMEND < 0x1000            // 2 KB / 2.5 KB RAM boards
+static char     s_buf[380];      // one full interpreter reply (up to the '>' prompt)
+#else
+static char     s_buf[700];
+#endif
 static uint16_t s_bufLen;
 
 const char* backendName() { return "STN-ELM"; }
@@ -50,6 +56,17 @@ static bool replyHas(const char* token) { return strstr(s_buf, token) != nullptr
 
 void backendSetup() {
   elm.begin(ELM_BAUD);
+#if !(ELM_USE_SOFTSERIAL || !defined(HAVE_HWSERIAL1))
+  // The STN1110 UART TX is open-drain (datasheet: needs a pull-up). Breakout
+  // boards normally fit one; enabling the AVR's internal pull-up on the RX1
+  // pin as well keeps the line at a clean 5 V-logic HIGH. The USART still
+  // owns the pin; only the pull-up bit is set. (SoftwareSerial does this itself.)
+  #if defined(__AVR_ATmega2560__) || defined(__AVR_ATmega1280__)
+  pinMode(19, INPUT_PULLUP);                       // Mega RX1
+  #elif defined(__AVR_ATmega32U4__)
+  pinMode(0, INPUT_PULLUP);                        // Leonardo / Micro RX1
+  #endif
+#endif
 }
 
 void backendClose() {
@@ -206,6 +223,46 @@ void backendRequest(uint16_t seq, const uint8_t* req, uint8_t n, uint32_t tx, ui
   }
   if (frames == 0) hostError(seq, F("NODATA"));
   else hostDone(seq, frames);
+}
+
+// Copies the reply into out as one line (CR/LF -> ' ', trimmed).
+static void replyLine(char* out, uint8_t max) {
+  uint8_t j = 0;
+  for (uint16_t i = 0; i < s_bufLen && j < max - 1; i++) {
+    char c = s_buf[i];
+    if (c == '\r' || c == '\n') c = ' ';
+    if (c == ' ' && (j == 0 || out[j - 1] == ' ')) continue;
+    out[j++] = c;
+  }
+  while (j && out[j - 1] == ' ') j--;
+  out[j] = 0;
+}
+
+void backendDiag() {
+  char line[48];
+  g_link.up = false;
+  // 1) UART wiring: the interpreter must answer ATZ / ATI.
+  bool ok = elmCmd("ATZ", ELM_RESET_MS) || elmCmd("ATZ", ELM_RESET_MS);
+  if (!ok) {
+    hostDiag(F("UART"), false, "no_reply_check_TX_RX_crossed_GND_and_ELM_BAUD");
+    return;
+  }
+  elmCmd("ATE0", 1000);
+  elmCmd("ATI", 1000);
+  replyLine(line, sizeof(line));
+  hostDiag(F("UART"), line[0] != 0, line);
+  // 2) STN-specific ID (ELM327 clones answer '?')
+  elmCmd("STI", 1000);
+  replyLine(line, sizeof(line));
+  hostDiag(F("STN_ID"), strchr(line, '?') == nullptr && line[0], line[0] ? line : "not_an_STN_chip");
+  // 3) Supply voltage measured by the chip on OBD pin 16
+  long mv = backendVbatMv();
+  snprintf(line, sizeof(line), "%ld_mV", mv);
+  hostDiag(F("VBAT"), mv > 9000, mv > 9000 ? line : "below_9V_not_plugged_into_car_or_pin16_fuse_blown");
+  // 4) Protocol setting (does not contact the vehicle)
+  elmCmd("ATDP", 1000);
+  replyLine(line, sizeof(line));
+  hostDiag(F("PROTOCOL_SETTING"), true, line);
 }
 
 long backendVbatMv() {

@@ -1,72 +1,41 @@
 # 5 · Build, deploy and test: step by step
 
-## Step 0: Try the app with no hardware (2 minutes)
-1. Open the hosted app: **https://ishaanrastogi.github.io/cfd-420finder/** in Chrome or Edge.
-2. Enter the CFD CREW passphrase.
-3. In the top bar choose **Simulator… → Simulate: Faulty 2014 petrol saloon**.
-4. Explore the dashboard, then *Faults & codes*, *Health report* and *Rollback analysis*.
-   The red **SIMULATION** badge and the report watermark make clear the data is synthetic.
-
-## Step 1: Assemble the hardware
-Follow [01-hardware.md](01-hardware.md) and the [wiring diagram](wiring-diagram.svg).
-Check before you power up:
+## Step 1: Build the hardware
+Follow [01-hardware.md](01-hardware.md): the schematics, the OBD-II pin mapping
+and the pin-connection tables. Check before you power up:
 - [ ] Common ground between Arduino and interface board / OBD pin 5
 - [ ] TX↔RX crossed (Build A), SPI pins correct (Build B)
 - [ ] 120 Ω terminator removed (Build B)
-- [ ] Nothing connected to the Arduino 5 V pin from the car side
+- [ ] Nothing from the car side connected to the Arduino 5V pin
 
-## Step 2: Flash the firmware
-1. Install **Arduino IDE 2.x** (arduino.cc) or `arduino-cli`.
-2. Open `firmware/CFD420Finder/CFD420Finder.ino` (the IDE opens all files in that folder).
-3. Edit `config.h`:
-   * `#define CFD_BACKEND BACKEND_ELM` for Build A, `BACKEND_CAN` for Build B,
-     `BACKEND_SIM` for a bench test with no car.
-   * Build A on Uno/Nano: `ELM_USE_SOFTSERIAL 1`.
-   * Build B: `MCP_CLOCK` = `MCP_8MHZ` or `MCP_16MHZ` (read the crystal on the module), `MCP_CS_PIN`.
-4. Build B only: *Library Manager* → install **mcp_can** (by coryjfowler).
-5. *Tools → Board*: Arduino Mega or Mega 2560 (or Uno/Nano); select the port; **Upload**.
-6. Open *Serial Monitor* at **115200**, line ending **Newline**, type `HELLO`.
-   Expected: `HELLO CFD420 1.0.0 STN-ELM 1` (or `MCP2515` / `SIM`). **Close the
-   Serial Monitor afterwards**: only one program can own the port.
+## Step 2: Install, flash and test in stages
+Follow [06-flashing-and-testing.md](06-flashing-and-testing.md):
+1. **USB link alone:** flash `firmware/SerialLinkTest`, run
+   `python3 tools/serial_link_test.py --port <PORT>` (or *Connection → Run link test* in the app).
+2. **Adapter self-test:** flash `firmware/CFD420Finder` with your backend, run the same tool and read the `DIAG` lines.
+3. **Vehicle from the command line:** ignition ON, `--vehicle`.
+4. **Web app** (Step 3 below).
 
-With arduino-cli:
-```bash
-arduino-cli core install arduino:avr
-arduino-cli lib install mcp_can                       # Build B only
-arduino-cli compile --fqbn arduino:avr:mega firmware/CFD420Finder
-arduino-cli upload  --fqbn arduino:avr:mega -p /dev/ttyACM0 firmware/CFD420Finder   # COM3 on Windows
-```
-
-## Step 3: Bench test (no car)
-1. Flash with `BACKEND_SIM`.
-2. In the web app press **Connect adapter**, pick the Arduino port.
-3. Expect: *Adapter SIM v1.0.0* → *Vehicle connected* → live values within ~2 s.
-4. Unplug the USB cable: the app shows *Adapter unplugged*. Plug it back in:
-   it reconnects by itself (the port was granted before).
-
-## Step 4: First vehicle test
-1. Flash the real backend. Engine **off**, ignition **off**.
-2. Plug into the OBD-II port, connect USB, open the app → *Connect adapter*.
-3. The app shows *Waiting for vehicle: ignition ON?* and the battery voltage
-   (12.2–12.8 V with engine off).
-4. Ignition **on** (engine off): the protocol appears (CAN within ~1 s, K-line/J1850 up to ~10 s).
-   The app reads supported PIDs, VIN, calibration IDs and does a first fault scan.
+## Step 3: Use the web app with the car
+1. Open **https://ishaanrastogi.github.io/cfd-420finder/** in desktop Chrome or Edge and enter the CFD CREW passphrase.
+2. Engine off, ignition off. Plug into the OBD-II port, connect USB, press **Connect adapter** and pick the Arduino port.
+3. The app shows *Waiting for vehicle: ignition ON?* and the battery voltage (12.2–12.8 V with the engine off).
+4. Ignition **on**: the protocol appears (CAN within about 1 s, K-line/J1850 up to about 10 s).
+   The app reads supported PIDs, VIN and calibration IDs and runs a first fault scan.
 5. Start the engine: RPM, coolant, trims, O2 sensors and voltage (13.5–14.8 V) update live.
-6. Use *Faults & codes → Scan* any time; *Health report → Refresh*.
+6. *Faults & codes → Scan* any time; *Health report → Refresh*.
 7. Rollback: enter the dashboard reading and the service-history entries, tick
    any wear observations, press **Run analysis**.
 8. *Inspection reports → Download* (HTML) or *Print / PDF*.
+9. Unplug the USB cable: the app shows *Adapter unplugged*. Plug it back in and it reconnects by itself.
 
-Troubleshooting:
+Troubleshooting: see [06-flashing-and-testing.md §6.6](06-flashing-and-testing.md#66-troubleshooting).
 
-| Symptom | Fix |
-|---|---|
-| "Connect adapter" does nothing | Use desktop Chrome/Edge; the site must be HTTPS or localhost |
-| Port list empty | Install the CH340/CP210x driver for clone boards; try another cable (charge-only cables have no data lines) |
-| "device did not answer" | Wrong firmware or baud; close Arduino Serial Monitor |
-| Stays at "Waiting for vehicle" | Ignition on? Check pin 16 fuse (cigarette-lighter fuse), Build B on a non-CAN car, wiring of pins 6/14 or 7 |
-| Frequent "link lost" | Loose connector, missing ground, or electrical noise. Add the USB isolator, shorten cables |
-| Values look wrong | Check `MCP_CLOCK` (Build B). Compare with the car's own gauges |
+## Step 4: Continuous integration
+* `.github/workflows/firmware.yml` runs on every push: the native unit test of
+  the firmware firewall (`tests/firmware/test_safety.cpp`), then `arduino-cli`
+  compiles SerialLinkTest and CFD420Finder (both backends) for Uno, Nano, Mega and Leonardo.
+* `.github/workflows/pages.yml` runs the web app unit tests and publishes `webapp/`.
 
 ## Step 5: Run the web app locally (development)
 ```bash

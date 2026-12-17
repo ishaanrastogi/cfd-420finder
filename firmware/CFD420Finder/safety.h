@@ -34,6 +34,7 @@ enum CfdVerdict : uint8_t {
 };
 
 inline CfdVerdict cfdCheckRequest(const uint8_t* b, uint8_t n, bool targeted) {
+  (void)targeted;
   if (n < 1 || n > 7) return CFD_BLOCK_LENGTH;
   switch (b[0]) {
     case 0x01: return (n >= 2 && n <= 7) ? CFD_ALLOW : CFD_BLOCK_LENGTH;  // up to 6 PIDs
@@ -48,7 +49,6 @@ inline CfdVerdict cfdCheckRequest(const uint8_t* b, uint8_t n, bool targeted) {
 #endif
     default:   return CFD_BLOCK_SERVICE;
   }
-  (void)targeted;
 }
 
 inline const __FlashStringHelper* cfdVerdictText(CfdVerdict v) {

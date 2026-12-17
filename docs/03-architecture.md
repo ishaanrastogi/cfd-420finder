@@ -11,16 +11,15 @@
 │              dtc-db.js · readiness.js                                    │
 │  protocol/   link.js (line protocol, queue, timeouts) · isotp.js ·       │
 │              safety.js (read-only firewall #1)                           │
-│  transport/  webserial.js (navigator.serial)  |  simulator.js (no HW)    │
+│  transport/  webserial.js (navigator.serial, the only transport)         │
 │  data/       store.js (localStorage + IndexedDB logs)                    │
 └────────────────────────────┬─────────────────────────────────────────────┘
                              │ USB CDC serial, 115200 8N1, text lines
 ┌────────────────────────────┴─────────────────────────────────────────────┐
-│  Arduino firmware (CFD420Finder.ino)                                     │
+│  Arduino firmware (CFD420Finder.ino → host.cpp)                          │
 │   host line parser → safety.h (read-only firewall #2) → backend          │
 │   backend_elm.cpp  (STN1110/STN2120/ELM327 over UART)  ← Build A         │
 │   backend_can.cpp  (MCP2515 over SPI, ISO-TP flow ctrl) ← Build B        │
-│   backend_sim.cpp  (bench simulator, no car)                             │
 └────────────────────────────┬─────────────────────────────────────────────┘
                              │ CAN / K-line / J1850 via OBD-II pins
                         Vehicle ECUs (engine, transmission, …)
@@ -54,6 +53,15 @@ ASCII lines terminated by `\n` (CR ignored). Hex is upper-case.
 | `Q <seq> <hex> [tx[:rx]]` | One read-only request, optional physical CAN address | `F…` lines then `D`, or `E` |
 | `VBAT` | Battery voltage | `V <millivolts>` or `V NA` |
 | `PING` | Liveness | `PONG <uptime-ms>` |
+| `ECHO <text>` | Link test: data integrity | the same line back |
+| `BURST <n>` | Link test: throughput, 1–2000 lines | `B <i> <crc8> <32 hex>` × n, then `BURST_END <n> <ms>`. Byte k of line i = (i·31 + k·7) & 0xFF; CRC-8 poly 0x07 over the 16 bytes |
+| `STATS` | Link test: receive counters | `STATS rx_lines=… rx_bytes=… overflows=… bad=… uptime_ms=… link=up/down` |
+| `DIAG` | Adapter hardware self-test (never addresses an ECU) | `DIAG <item> OK <detail>` or `DIAG <item> FAIL <detail>` lines, then `DIAG END` |
+
+`firmware/SerialLinkTest` implements the same protocol with backend
+`LINKTEST` and no vehicle path at all (`INIT` → `LINK DOWN …`, `Q` → `E <seq> NOLINK`),
+so the computer ↔ Arduino link can be verified on its own (see
+[06-flashing-and-testing.md](06-flashing-and-testing.md)).
 
 ### Adapter → host
 | Line | Meaning |

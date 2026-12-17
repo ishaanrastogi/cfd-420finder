@@ -4,7 +4,7 @@
 // =============================================================================
 #pragma once
 
-#define CFD_FW_VERSION      "1.0.0"
+#define CFD_FW_VERSION      "1.1.0"
 #define CFD_HOST_PROTO      1          // version of the USB line protocol (docs/03-architecture.md)
 
 // -----------------------------------------------------------------------------
@@ -16,11 +16,11 @@
 //  BACKEND_CAN : MCP2515 CAN controller + CAN transceiver (SPI).
 //                ISO 15765-4 CAN only (most 2008+ US cars, most 2004+ EU cars).
 //                Cheapest build (Build B).
-//  BACKEND_SIM : No vehicle. Simulated ECU for bench-testing the USB link and
-//                web app. Every value it produces is fake and is labelled so.
+//
+//  There is deliberately NO simulated backend. To test the USB link on its
+//  own, flash firmware/SerialLinkTest first (see docs/06-flashing-and-testing.md).
 #define BACKEND_ELM 1
 #define BACKEND_CAN 2
-#define BACKEND_SIM 3
 
 #ifndef CFD_BACKEND
 #define CFD_BACKEND BACKEND_ELM
@@ -31,13 +31,15 @@
 // -----------------------------------------------------------------------------
 #define HOST_BAUD           115200
 #define HOST_LINE_MAX       96         // longest host command we accept
+#define BURST_MAX           2000       // max lines for the BURST link test
 
 // -----------------------------------------------------------------------------
 //  3. BACKEND_ELM settings
 // -----------------------------------------------------------------------------
-//  Arduino Mega 2560 / Due / Leonardo / Micro have a spare hardware UART
-//  (Serial1). An Uno/Nano has only one UART (used by USB), so on those boards
-//  set ELM_USE_SOFTSERIAL to 1 and keep ELM_BAUD at 9600.
+//  Arduino Mega 2560 / Leonardo / Micro have a spare hardware UART (Serial1)
+//  and use it automatically. An Uno/Nano has only one UART (used by USB), so
+//  the firmware switches to SoftwareSerial on pins 8/9 by itself; keep
+//  ELM_BAUD at 9600 there. Set ELM_USE_SOFTSERIAL 1 to force SoftwareSerial.
 #define ELM_USE_SOFTSERIAL  0
 #define ELM_SOFT_RX_PIN     8          // Arduino RX  <- interpreter TX
 #define ELM_SOFT_TX_PIN     9          // Arduino TX  -> interpreter RX
@@ -57,7 +59,7 @@
 #define CAN_MAX_WAIT_MS     1500       // whole-request ceiling
 
 // -----------------------------------------------------------------------------
-//  5. Battery voltage sense (BACKEND_CAN and BACKEND_SIM only; ELM uses ATRV)
+//  5. Battery voltage sense (BACKEND_CAN only; BACKEND_ELM uses the chip's ATRV)
 // -----------------------------------------------------------------------------
 //  OBD pin 16 -> 1A fuse -> 100k -> A0 -> 15k -> GND, 5V1 zener + 100nF on A0.
 #define VBAT_ENABLED        1
@@ -77,3 +79,7 @@
 
 // Status LED (built-in LED on most boards)
 #define LED_PIN             LED_BUILTIN
+
+#if CFD_BACKEND != BACKEND_ELM && CFD_BACKEND != BACKEND_CAN
+#error "config.h: set CFD_BACKEND to BACKEND_ELM or BACKEND_CAN"
+#endif

@@ -98,7 +98,7 @@ score of 0 with low coverage is reported as *Insufficient data*, never as "OK".
 ## Platform
 
 * Web Serial: desktop Chrome/Edge/Opera only (no Firefox, Safari, iOS or
-  Android Chrome). The simulator works in any modern browser.
+  Android Chrome). The app needs the real adapter; there is no simulator.
 * Data lives per browser profile; clearing site data deletes it (export first).
 * The passphrase gate on GitHub Pages is a convenience lock, not server-side
   security; the repository is public.
